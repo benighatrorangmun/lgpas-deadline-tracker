@@ -1,0 +1,66 @@
+name: Daily Bulk Email Runner
+
+on:
+  # Uncomment to run automatically every day at 6:00 AM Nepal time (00:15 UTC)
+  # schedule:
+  #   - cron: '15 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (log only, send nothing)'
+        type: boolean
+        default: false
+      # ===== TEST-ONLY START (1/3): test checkbox =====
+      test_mail:
+        description: 'Send a sample [TEST] mail to the test addresses'
+        type: boolean
+        default: false
+      # ===== TEST-ONLY END (1/3) =====
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-bulk-email
+  cancel-in-progress: false
+
+jobs:
+  send-emails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install nepali-datetime
+
+      - name: Run bulk email script
+        env:
+          SMTP_SERVER: smtp.gmail.com
+          SMTP_PORT: '587'
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
+          SENDER_NAME: ${{ secrets.SENDER_NAME }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          # ===== TEST-ONLY START (2/3): test env variable =====
+          TEST_MAIL: ${{ inputs.test_mail }}
+          # ===== TEST-ONLY END (2/3) =====
+        run: |
+          ARGS=""
+          # ===== TEST-ONLY START (3/3): add --test flag =====
+          if [ "$TEST_MAIL" = "true" ]; then
+            ARGS="$ARGS --test"
+          fi
+          # ===== TEST-ONLY END (3/3) =====
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python -u send_bulk.py $ARGS
